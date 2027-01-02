@@ -25,6 +25,8 @@ namespace {
 
 constexpr auto kWakeGateTimeout = std::chrono::milliseconds(250);
 constexpr auto kTransitionHoldTimeout = std::chrono::milliseconds(250);
+// The stock deadband is relative to the last value, so in the dark it lets every sample through.
+constexpr float kMinReportStepLux = 0.1f;
 // Match Xiaomi's 20 ms brightness-to-sensor settle offset using CLOCK_BOOTTIME.
 constexpr int64_t kBacklightSettleNs = 20000000;
 constexpr size_t kMaxBacklightHistoryEntries = 64;
@@ -392,6 +394,10 @@ std::optional<float> UDalsBleedCompensator::compensate(const UdalsChannels& raw,
         lux = mModel.computeLux(raw, bleed, static_cast<int>(effBkl));
     }
     auto filtered = mFilter.apply(lux);
+    if (filtered && mLastLux && mFilter.hasReported() &&
+        std::abs(*filtered - *mLastLux) < kMinReportStepLux) {
+        return std::nullopt;
+    }
     if (filtered) {
         mFilter.markReported(*filtered);
         mLastLux = *filtered;
